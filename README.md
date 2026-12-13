@@ -2,9 +2,12 @@
 
 A SonarQube plugin that lets people sign in with Microsoft Entra ID (Azure AD) through OpenID Connect.
 
-Status: preview. A sign-in has been checked against a real Entra ID Free tenant with an invited guest (a personal Microsoft
-account), and the whole flow against a local mock server (`local-test/mock-idp`). Not yet checked with real group claims,
-work or school accounts, or a production SonarQube.
+Quality gate: [![Quality gate](https://sonarcloud.io/api/project_badges/measure?project=funktechno_sonar-entra-auth&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=funktechno_sonar-entra-auth)
+
+Checked against a real Entra ID Free tenant: sign-in as guests (personal Microsoft accounts), and group claims mapped to
+SonarQube groups with `groupMapping`, including project-level permissions. The whole flow is also tested against a local
+mock server (`local-test/mock-idp`). Tested on SonarQube Community Build 26.10 only; not yet checked with member (work or
+school) accounts, SonarQube Server, or a production install.
 
 ## What it does
 

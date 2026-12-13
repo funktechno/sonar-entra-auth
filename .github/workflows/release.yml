@@ -1,0 +1,94 @@
+name: Release
+# Pushing a tag X.Y.Z (or vX.Y.Z) builds the plugin jar and attaches it, with its SHA-256, to a GitHub release for that
+# tag (created here when it does not exist yet). Run by hand from any branch or tag, it only leaves the jar as an
+# artifact; from a tag that has a release it also attaches it.
+on:
+  push:
+    tags:
+      - "[0-9]+.[0-9]+.[0-9]+"
+      - "v[0-9]+.[0-9]+.[0-9]+"
+  workflow_dispatch:
+
+permissions:
+  contents: write # create the release and attach the jar
+
+env:
+  BUNDLE_RETENTION_DAYS: 1
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # full history and tags, for the version
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+      - name: Install GitVersion
+        env:
+          DOTNET_ROLL_FORWARD: Major
+        run: dotnet tool install --tool-path ./.tools GitVersion.Tool --version 6.3.0
+      - name: Calculate version
+        id: version
+        env:
+          DOTNET_ROLL_FORWARD: Major
+          GITVERSION_BIN: ${{ github.workspace }}/.tools/dotnet-gitversion
+        run: |
+          bash ./scripts/version/generateVersion.sh
+          VERSION=$(grep '^version=' version-*.txt | head -n1 | cut -d= -f2-)
+          test -n "$VERSION"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "### Version \`$VERSION\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Stamp version
+        run: bash ./scripts/version/updateVersion.sh
+      - name: Build and test
+        run: mvn -B verify
+
+      - name: Name the jar
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir -p dist
+          JAR="dist/sonar-entra-auth-$VERSION.jar"
+          cp target/sonar-entra-auth-*.jar "$JAR"
+          # the repository holds the 0.1.0 placeholder; fail rather than ship a jar without the real version
+          unzip -p "$JAR" META-INF/MANIFEST.MF | tr -d '\r' | grep -q "^Plugin-Version: $VERSION$" \
+            || { echo "::error::$JAR does not report Plugin-Version $VERSION"; unzip -p "$JAR" META-INF/MANIFEST.MF | grep -i version; exit 1; }
+          (cd dist && sha256sum "sonar-entra-auth-$VERSION.jar" > "sonar-entra-auth-$VERSION.jar.sha256")
+          cat dist/*.sha256 | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload jar
+        uses: actions/upload-artifact@v7
+        with:
+          name: sonar-entra-auth-${{ steps.version.outputs.version }}
+          path: dist/*
+          retention-days: ${{ env.BUNDLE_RETENTION_DAYS }}
+          if-no-files-found: error
+
+      - name: Create the release if it does not exist
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            gh release create "$TAG" --verify-tag --title "sonar-entra-auth $TAG" \
+              --notes "Plugin jar for SonarQube 26.x. Copy it to extensions/plugins and restart; setup is in the README. The SHA-256 is attached next to the jar."
+            echo "Created release $TAG" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Attach the jar to the release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release upload "$TAG" dist/* --clobber
+          echo "Attached $(ls dist | tr '\n' ' ') to release $TAG" >> "$GITHUB_STEP_SUMMARY"

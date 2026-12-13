@@ -1,0 +1,77 @@
+name: Build and test
+# Builds the plugin jar and runs the unit tests on every pull request and on pushes to main. The jar is kept for a day.
+# GitLab CI (.gitlab-ci.yml) stays the primary pipeline; this one runs on the GitHub copy.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# a newer push to the same branch or pull request supersedes the running build
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  checks: write        # test report as a check run
+  pull-requests: write # and a comment on the pull request
+
+env:
+  ARTIFACT_RETENTION_DAYS: 1
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # GitVersion needs the full history and the tags
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+      - name: Install GitVersion
+        env:
+          DOTNET_ROLL_FORWARD: Major # the pinned GitVersion targets an older runtime than the SDK
+        run: dotnet tool install --tool-path ./.tools GitVersion.Tool --version 6.3.0
+      - name: Calculate version
+        id: version
+        env:
+          DOTNET_ROLL_FORWARD: Major
+          GITVERSION_BIN: ${{ github.workspace }}/.tools/dotnet-gitversion
+        run: |
+          bash ./scripts/version/generateVersion.sh
+          VERSION=$(grep '^version=' version-*.txt | head -n1 | cut -d= -f2-)
+          test -n "$VERSION"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "### Version \`$VERSION\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Stamp version
+        run: bash ./scripts/version/updateVersion.sh
+      - name: Build and test
+        run: mvn -B verify
+      - name: Name the jar
+        run: |
+          mkdir -p dist
+          cp target/sonar-entra-auth-*.jar "dist/sonar-entra-auth-${{ steps.version.outputs.version }}.jar"
+          sha256sum dist/*.jar | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish test results
+        uses: EnricoMi/publish-unit-test-result-action@v2
+        if: always()
+        with:
+          files: target/surefire-reports/TEST-*.xml
+          check_name: Test results
+      - name: Upload jar
+        uses: actions/upload-artifact@v7
+        with:
+          name: sonar-entra-auth-${{ steps.version.outputs.version }}
+          path: dist/*.jar
+          retention-days: ${{ env.ARTIFACT_RETENTION_DAYS }}
+          if-no-files-found: error

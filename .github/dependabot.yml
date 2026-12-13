@@ -1,0 +1,28 @@
+# Weekly dependency updates, one grouped pull request per ecosystem.
+version: 2
+updates:
+  - package-ecosystem: maven
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      maven-minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # The plugin API must stay at the level the target SonarQube runs: a jar built against a newer API than the server
+      # makes the server refuse to start (26.10 runs 14.1). Bump it by hand together with the supported SonarQube version.
+      - dependency-name: "org.sonarsource.api.plugin:sonar-plugin-api"
+      - dependency-name: "org.sonarsource.api.plugin:sonar-plugin-api-test-fixtures"
+      # 2.x of the packaging plugin stops writing the Sonar-Version manifest entry (the minimum SonarQube the jar runs on),
+      # so SonarQube would no longer check the jar against the server. Move to it by hand once that is solved.
+      - dependency-name: "org.sonarsource.sonar-packaging-maven-plugin:sonar-packaging-maven-plugin"
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      actions:
+        patterns: ["*"]

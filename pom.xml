@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <groupId>com.funktechno.sonarqube</groupId>
+  <artifactId>sonar-entra-auth</artifactId>
+  <version>0.1.0</version>
+  <packaging>sonar-plugin</packaging>
+
+  <name>Microsoft Entra ID Authentication</name>
+  <description>Sign in to SonarQube with Microsoft Entra ID (Azure AD) through OpenID Connect.</description>
+
+  <licenses>
+    <license>
+      <name>GNU LGPL 3</name>
+      <url>https://www.gnu.org/licenses/lgpl-3.0.txt</url>
+      <distribution>repo</distribution>
+    </license>
+  </licenses>
+
+  <properties>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <maven.compiler.release>21</maven.compiler.release>
+    <sonar.plugin.api.version>14.1.0.5543</sonar.plugin.api.version>
+    <nimbus.version>10.11.1</nimbus.version>
+    <junit.version>6.1.3</junit.version>
+  </properties>
+
+  <dependencies>
+    <dependency>
+      <groupId>org.sonarsource.api.plugin</groupId>
+      <artifactId>sonar-plugin-api</artifactId>
+      <version>${sonar.plugin.api.version}</version>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.nimbusds</groupId>
+      <artifactId>nimbus-jose-jwt</artifactId>
+      <version>${nimbus.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.sonarsource.api.plugin</groupId>
+      <artifactId>sonar-plugin-api-test-fixtures</artifactId>
+      <version>${sonar.plugin.api.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <version>${junit.version}</version>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.sonarsource.sonar-packaging-maven-plugin</groupId>
+        <artifactId>sonar-packaging-maven-plugin</artifactId>
+        <version>1.25.1.3002</version>
+        <extensions>true</extensions>
+        <configuration>
+          <pluginKey>entraauth</pluginKey>
+          <pluginName>Microsoft Entra ID Authentication</pluginName>
+          <pluginOrganizationName>Funktechno</pluginOrganizationName>
+          <pluginUrl>https://github.com/funktechno/sonar-entra-auth</pluginUrl>
+          <pluginIssueTrackerUrl>https://github.com/funktechno/sonar-entra-auth/issues</pluginIssueTrackerUrl>
+          <pluginClass>com.funktechno.sonar.entra.EntraAuthPlugin</pluginClass>
+          <sonarLintSupported>false</sonarLintSupported>
+          <skipDependenciesPackaging>false</skipDependenciesPackaging>
+        </configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <version>3.7.0</version>
+      </plugin>
+    </plugins>
+  </build>
+</project>

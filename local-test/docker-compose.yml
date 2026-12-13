@@ -1,0 +1,22 @@
+# Throwaway SonarQube to try the plugin against a real Entra tenant. Same version as the supported release (26.10),
+# embedded H2 database, data in named volumes that `docker compose down -v` removes.
+# See local-test/README.md; a plugin jar is copied into the running container with docker cp.
+name: sonar-entra-test
+
+services:
+  sonarqube:
+    image: sonarqube:${SONAR_VERSION:-26.10.0.133078-community}
+    ports:
+      - "${SONAR_PORT:-9100}:9000"
+    environment:
+      # Docker Desktop's VM has a low vm.max_map_count; the bootstrap checks would stop Elasticsearch.
+      SONAR_ES_BOOTSTRAP_CHECKS_DISABLE: "true"
+      # Needed so the redirect URI Microsoft sees matches the Entra app registration.
+      SONAR_CORE_SERVERBASEURL: "http://localhost:${SONAR_PORT:-9100}"
+    volumes:
+      - data:/opt/sonarqube/data
+      - extensions:/opt/sonarqube/extensions
+
+volumes:
+  data:
+  extensions:

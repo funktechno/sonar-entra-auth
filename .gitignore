@@ -1,0 +1,12 @@
+/archive/
+target/
+.m2/
+.tools/
+version-*.txt
+version.env
+dist/
+*.iml
+.idea/
+.vscode/
+.claude/settings.local.json
+local-test/.env.local

@@ -17,19 +17,22 @@ import java.util.Set;
 /**
  * Checks an Entra id_token the way the OpenID Connect core spec asks: RS256 signature against the tenant's keys,
  * issuer, audience, expiry, nonce and tenant. Anything that does not match is refused.
+ *
+ * <p>One instance serves every sign-in, so it is safe to call from many threads: each call builds its own processor,
+ * because the claims verifier carries that sign-in's nonce. Only the key selector is shared, which keeps the cache of
+ * the tenant's signing keys.
  */
 class IdTokenValidator {
 
   private static final int CLOCK_SKEW_SECONDS = 60;
 
-  private final DefaultJWTProcessor<SecurityContext> processor;
+  /** Accepts only RS256, so a token that claims "none" or an HMAC algorithm cannot get past it. */
+  private final JWSVerificationKeySelector<SecurityContext> keySelector;
   private final String authority;
 
   IdTokenValidator(JWKSource<SecurityContext> keys, String authority) {
     this.authority = authority;
-    processor = new DefaultJWTProcessor<>();
-    // Only RS256 is accepted, so a token that claims "none" or an HMAC algorithm cannot get past the key selector.
-    processor.setJWSKeySelector(new JWSVerificationKeySelector<>(JWSAlgorithm.RS256, keys));
+    keySelector = new JWSVerificationKeySelector<>(JWSAlgorithm.RS256, keys);
   }
 
   static String issuerFor(String authority, String tenantId) {
@@ -53,6 +56,8 @@ class IdTokenValidator {
           Set.of("sub", "oid", "iat", "exp", "iss", "aud", "nonce"),
           Set.of());
       verifier.setMaxClockSkew(CLOCK_SKEW_SECONDS);
+      DefaultJWTProcessor<SecurityContext> processor = new DefaultJWTProcessor<>();
+      processor.setJWSKeySelector(keySelector);
       processor.setJWTClaimsSetVerifier(verifier);
       claims = processor.process(idToken, null);
     } catch (ParseException | BadJOSEException | JOSEException e) {

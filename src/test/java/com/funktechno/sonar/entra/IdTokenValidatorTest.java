@@ -17,7 +17,14 @@ import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import java.time.Instant;
 import java.util.Date;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -130,5 +137,45 @@ class IdTokenValidatorTest {
 
     assertThrows(EntraSignInException.class,
         () -> validator.validate(header + "." + payload + ".", TENANT, CLIENT, NONCE));
+  }
+
+  /**
+   * Many sign-ins at once, each with its own nonce, all go through the one shared validator. Every token must be
+   * accepted and come back as its own user; a verifier shared between calls would check some tokens against another
+   * sign-in's nonce and refuse them.
+   */
+  @Test
+  void concurrentSignInsWithDifferentNoncesAreEachAccepted() throws Exception {
+    int signIns = 200;
+    List<String> tokens = new ArrayList<>();
+    for (int i = 0; i < signIns; i++) {
+      tokens.add(sign(good().claim("oid", "oid-" + i).claim("nonce", "nonce-" + i).build(), signingKey));
+    }
+    CountDownLatch start = new CountDownLatch(1);
+    List<Callable<String>> calls = new ArrayList<>();
+    for (int i = 0; i < signIns; i++) {
+      int n = i;
+      calls.add(() -> {
+        start.await();
+        return validator.validate(tokens.get(n), TENANT, CLIENT, "nonce-" + n).objectId();
+      });
+    }
+    ExecutorService pool = Executors.newFixedThreadPool(16);
+    try {
+      List<Future<String>> results = new ArrayList<>();
+      for (Callable<String> call : calls) {
+        results.add(pool.submit(call));
+      }
+      start.countDown();
+      List<String> expected = new ArrayList<>();
+      List<String> objectIds = new ArrayList<>();
+      for (int i = 0; i < signIns; i++) {
+        expected.add("oid-" + i);
+        objectIds.add(results.get(i).get(30, TimeUnit.SECONDS));
+      }
+      assertEquals(expected, objectIds);
+    } finally {
+      pool.shutdownNow();
+    }
   }
 }
